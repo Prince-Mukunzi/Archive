@@ -1,0 +1,16 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model File {
+  id        String   @id @default(uuid())
+  name      String
+  size      Int      @default(0)
+  mimeType  String
+  url       String
+  createdAt DateTime @default(now())
+}
