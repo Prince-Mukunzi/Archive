@@ -15,10 +15,16 @@ import type { File as storedFile } from "./types/file";
 import FileCard from "./components/ui/file-card";
 import Button from "./components/ui/button";
 import { Dialog } from "./components/ui/dialog";
+import Form from "./components/ui/form";
+import {
+  authFetch,
+  getToken,
+  getStoredUser,
+  logout as logoutApi,
+} from "./lib/api";
+import type { AuthUser } from "./lib/api";
 
 function App() {
-  const API_URL = import.meta.env.VITE_API_URL;
-  const PORT = import.meta.env.VITE_PORT;
   const CATEGORIES = [
     { value: "all", label: "All Files" },
     { value: "image", label: "Images" },
@@ -36,10 +42,26 @@ function App() {
 
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
 
+  // ──────────────────── Authentication State ────────────────────────
+  const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
+  const isAuthenticated = !!user && !!getToken();
+
+  const handleAuthSuccess = (authUser: AuthUser) => {
+    setUser(authUser);
+  };
+
+  const handleLogout = () => {
+    logoutApi();
+    setUser(null);
+    setFiles([]);
+  };
+
+  // ──────────────────── File Operations ─────────────────────────────
+
   const fetchFiles = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`${API_URL}:${PORT}/files`);
+      const response = await authFetch("/files");
       if (response.ok) {
         const data = await response.json();
         const formatted = data.map((file: any) => {
@@ -50,7 +72,7 @@ function App() {
             sizeStr = `${(file.size / 1024).toFixed(1)} KB`;
 
           // Format type category
-          let type: File["type"] = "other";
+          let type: storedFile["type"] = "other";
           const mime = file.mimeType.toLowerCase();
           if (mime.startsWith("image/")) type = "image";
           else if (mime.startsWith("video/")) type = "video";
@@ -74,7 +96,8 @@ function App() {
             id: file.id,
             name: file.name,
             type,
-            size: sizeStr,
+            formattedSize: sizeStr,
+            rawSize: file.size,
             createdAt: new Date(file.createdAt).toLocaleDateString("en-US", {
               month: "short",
               day: "2-digit",
@@ -84,7 +107,6 @@ function App() {
             extension,
           };
         });
-        console.log(formatted);
         setFiles(formatted);
       }
     } catch (error) {
@@ -95,15 +117,32 @@ function App() {
   };
 
   useEffect(() => {
-    fetchFiles();
-  }, []);
+    if (isAuthenticated) {
+      fetchFiles();
+    }
+  }, [isAuthenticated]);
+
+  const handlePreview = async (id: string): Promise<boolean> => {
+    try {
+      const response = await authFetch(`/files/${id}`);
+      if (response.ok) {
+        const data = await response.json();
+        setFile(data);
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error("Failed to preview file:", error);
+      return false;
+    }
+  };
 
   const handleFileUpload = async (file: File): Promise<boolean> => {
     try {
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch(`${API_URL}:${PORT}/files`, {
+      const response = await authFetch("/files", {
         method: "POST",
         body: formData,
       });
@@ -119,6 +158,22 @@ function App() {
     }
   };
 
+  const handleFileDelete = async (id: string): Promise<boolean> => {
+    try {
+      const response = await authFetch(`/files/${id}`, {
+        method: "DELETE",
+      });
+      if (response.ok) {
+        await fetchFiles();
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error("Failed to delete file:", error);
+      return false;
+    }
+  };
+
   const filteredFiles = files.filter((file) => {
     const matchesSearch = file.name
       .toLowerCase()
@@ -128,10 +183,33 @@ function App() {
     return matchesSearch && matchesCategory;
   });
 
+  const spaceUsed = (): string => {
+    const totalSize = files.reduce((sum, file) => sum + file.rawSize, 0);
+    if (totalSize > 1024 * 1024) {
+      return `${(totalSize / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    if (totalSize > 1024) {
+      return `${(totalSize / 1024).toFixed(1)} KB`;
+    }
+
+    return `${totalSize} B`;
+  };
+
+  // ──────────────────── Not Authenticated → Show Login ──────────────
+  if (!isAuthenticated) {
+    return <Form onAuthSuccess={handleAuthSuccess} />;
+  }
+
+  // ──────────────────── Authenticated → Show Dashboard ──────────────
   return (
     <div className="p-8 max-w-7xl mx-auto">
-      <Header setIsDialogOpen={setIsDialogOpen} />
-      <section className="w-full mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <Header
+        setIsDialogOpen={setIsDialogOpen}
+        onLogout={handleLogout}
+        userName={user?.name || user?.email}
+      />
+      <section className="w-full mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <StatsCard
           title="Total files"
           subtitle={files.length}
@@ -141,7 +219,7 @@ function App() {
         />
         <StatsCard
           title="Storage used"
-          subtitle="2.4 GB"
+          subtitle={spaceUsed()}
           description="of 10 GB"
           accentColor="bg-sky-400"
           Icon={HardDrive}
@@ -155,7 +233,7 @@ function App() {
         />
       </section>
       <section className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 justify-between items-center">
-        <div className="col-span-2 flex sm:flex-wrap gap-2">
+        <div className="col-span-2 flex flex-wrap gap-2">
           {CATEGORIES.map((category) => (
             <CategoryFilter
               key={category.value}
@@ -200,7 +278,12 @@ function App() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {filteredFiles.map((file) => (
-              <FileCard key={file.id} file={file} />
+              <FileCard
+                key={file.id}
+                file={file}
+                onDelete={(id: string) => handleFileDelete(id)}
+                // onPreview={(id: string) => handlePreview(id)}
+              />
             ))}
           </div>
         )}

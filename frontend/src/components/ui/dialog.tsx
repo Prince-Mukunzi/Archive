@@ -26,7 +26,7 @@ export function Dialog({
     <div
       className={`fixed inset-0 bg-white/50 flex items-center justify-center backdrop-blur-lg ${className}`}
     >
-      <div className="bg-white p-6 flex flex-col space-y-4 border border-gray-100 shadow-lg rounded-xl w-full sm:w-124">
+      <div className="bg-white p-6 flex flex-col space-y-4 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all duration-200 w-full sm:w-124">
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-medium">Upload File</h1>
           <X

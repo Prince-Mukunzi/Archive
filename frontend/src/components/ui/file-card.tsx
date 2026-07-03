@@ -7,16 +7,38 @@ import {
   Trash,
 } from "lucide-react";
 import type { File } from "../../types/file";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type fileProps = {
   file: File;
   onDelete?: (id: string) => void;
   onPreview?: (file: File) => void;
+  onDownload?: (id: string) => void;
 };
 
-export default function FileCard({ file, onPreview }: fileProps) {
+export default function FileCard({
+  file,
+  onPreview,
+  onDelete,
+  onDownload,
+}: fileProps) {
   const [isMoreOpen, setIsMoreOpen] = useState<boolean>(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsMoreOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
   return (
     <div
       className="group relative cursor-pointer bg-white border-2 border-black flex flex-col 
@@ -62,7 +84,10 @@ export default function FileCard({ file, onPreview }: fileProps) {
           }}
         />
         {isMoreOpen && (
-          <div className="absolute w-52 bottom-20 right-0 border-2 border-black bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-10">
+          <div
+            ref={menuRef}
+            className="absolute w-52 -bottom-28 -right-36 border-2 border-black bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
+          >
             <span className="block px-3 py-2 text-xs font-bold uppercase tracking-wider border-b-2 border-black bg-gray-100">
               More Options
             </span>
@@ -73,12 +98,18 @@ export default function FileCard({ file, onPreview }: fileProps) {
                 Preview
               </button>
 
-              <button className="flex w-full items-center gap-2 px-4 py-2.5 cursor-pointer font-semibold text-sm hover:bg-yellow-100 transition-colors border-b border-gray-200">
+              <button
+                className="flex w-full items-center gap-2 px-4 py-2.5 cursor-pointer font-semibold text-sm hover:bg-yellow-100 transition-colors border-b border-gray-200"
+                onClick={() => onDownload?.(file.id)}
+              >
                 <Download size={16} strokeWidth={2} />
                 Download
               </button>
 
-              <button className="flex w-full items-center gap-2 px-4 py-2.5 cursor-pointer font-bold text-sm text-red-600 hover:bg-red-100 transition-colors">
+              <button
+                className="flex w-full items-center gap-2 px-4 py-2.5 cursor-pointer font-bold text-sm text-red-600 hover:bg-red-100 transition-colors"
+                onClick={() => onDelete?.(file.id)}
+              >
                 <Trash size={16} strokeWidth={2} />
                 Delete
               </button>
@@ -89,7 +120,7 @@ export default function FileCard({ file, onPreview }: fileProps) {
       <div className="border-t-2 border-black px-4 py-3 text-xs font-semibold flex justify-between bg-gray-50">
         <div className="flex items-center space-x-1.5">
           <HardDrive strokeWidth={2} size={14} />
-          <span>{file.size}</span>
+          <span>{file.formattedSize}</span>
         </div>
         <div className="flex items-center space-x-1.5">
           <Calendar strokeWidth={2} size={14} />
